@@ -6,13 +6,13 @@ phases:
       - chmod +x kubectl && mv kubectl /usr/local/bin/
   build:
     commands:
-      - aws eks update-kubeconfig --name $CLUSTER_NAME --region $AWS_REGION
+      #- aws eks update-kubeconfig --name $CLUSTER_NAME --region $AWS_REGION
       - IMAGE=$(cat image.txt)
       - VERSION=$(cat version.txt)
       #- STRATEGY="bluegreen"
       - sed -i "s|IMAGE_PLACEHOLDER|$IMAGE|; s|VERSION_PLACEHOLDER|$VERSION|" k8s/$STRATEGY/rollout.yaml
-      - kubectl apply -f k8s/common/namespace.yaml
-      - kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/demo --timeout=60s
-      - kubectl apply -f k8s/common/gateway.yaml
-      - kubectl apply -f "k8s/$STRATEGY/"
-      - kubectl -n demo get rollout
+      #- kubectl apply -f k8s/common/namespace.yaml
+      #- kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/demo --timeout=60s
+      #- kubectl apply -f k8s/common/gateway.yaml
+      #- kubectl apply -f "k8s/$STRATEGY/"
+      #- kubectl -n demo get rollout
