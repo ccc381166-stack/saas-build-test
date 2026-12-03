@@ -9,7 +9,7 @@ phases:
       - aws eks update-kubeconfig --name $CLUSTER_NAME --region $AWS_REGION
       - IMAGE=$(cat image.txt)
       - VERSION=$(cat version.txt)
-      - STRATEGY="bluegreen"
+      #- STRATEGY="bluegreen"
       - sed -i "s|IMAGE_PLACEHOLDER|$IMAGE|; s|VERSION_PLACEHOLDER|$VERSION|" k8s/$STRATEGY/rollout.yaml
       - kubectl apply -f k8s/common/namespace.yaml
       - kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/demo --timeout=60s
