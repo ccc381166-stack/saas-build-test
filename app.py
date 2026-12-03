@@ -10,4 +10,4 @@ def index():
 
 @app.get('/healthz')
 def healthz():
-    return 'okokokok123456789012345'
+    return 'okokokok1234567890123456'
