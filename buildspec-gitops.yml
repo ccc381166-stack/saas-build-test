@@ -6,7 +6,6 @@ env:
     ECR_REPOSITORY_URI: "422271169533.dkr.ecr.us-east-1.amazonaws.com/demo-app"
     GITOPS_REPO_URL: "https://github.com/ccc381166-stack/saas-demo-gitops.git"
     GITOPS_BRANCH: "main"
-    GITOPS_RELEASE_TARGET: "canary"
   secrets-manager:
     GITOPS_TOKEN: "/CodeBuild/saas-demo/gitops-writer:token"
 
@@ -16,12 +15,26 @@ phases:
       - |
         set -euo pipefail
 
-        case "$GITOPS_RELEASE_TARGET" in
-          canary) release_files=(apps/demo-gitops/release.json) ;;
-          bluegreen) release_files=(apps/demo-gitops-bluegreen/release.json) ;;
-          both) release_files=(apps/demo-gitops/release.json apps/demo-gitops-bluegreen/release.json) ;;
-          *) printf 'GITOPS_RELEASE_TARGET must be canary, bluegreen, or both.\n' >&2; exit 1 ;;
+        # Read release choices from the same BuildArtifact as the image/version.
+        # AWS environment variables do not override this source-controlled file.
+        release_config="$CODEBUILD_SRC_DIR/config/release.json"
+        release_environment=$(jq -er '
+          .GITOPS_RELEASE_ENVIRONMENT | select(type == "string" and length > 0)
+        ' "$release_config")
+        release_strategy=$(jq -er '
+          .GITOPS_RELEASE_STRATEGY | select(type == "string" and length > 0)
+        ' "$release_config")
+
+        case "$release_environment" in
+          prod|canary) release_file="environments/$release_environment/values.json" ;;
+          *) printf 'GITOPS_RELEASE_ENVIRONMENT must be prod or canary.\n' >&2; exit 1 ;;
         esac
+        case "$release_strategy" in
+          canary|bluegreen) ;;
+          *) printf 'GITOPS_RELEASE_STRATEGY must be canary or bluegreen.\n' >&2; exit 1 ;;
+        esac
+        printf 'Release from config/release.json: environment=%s strategy=%s\n' \
+          "$release_environment" "$release_strategy"
 
         image=$(cat "$CODEBUILD_SRC_DIR/image.txt")
         version=$(cat "$CODEBUILD_SRC_DIR/version.txt")
@@ -50,25 +63,31 @@ phases:
           "$GITOPS_REPO_URL" "$work_dir/gitops"
 
         cd "$work_dir/gitops"
-        for release_file in "${release_files[@]}"; do
-          jq -e --arg image "$image" --arg version "$version" '
-            if .[0].path == "/spec/template/spec/containers/0/image"
-               and .[1].path == "/spec/template/spec/containers/0/env/0/value"
-            then .[0].value = $image | .[1].value = $version
-            else error("unexpected release.json patch structure")
-            end
-          ' "$release_file" > "$work_dir/release.json"
-          mv "$work_dir/release.json" "$release_file"
-          git add -- "$release_file"
-        done
+        jq -e --arg environment "$release_environment" --arg version "$version" \
+          --arg strategy "$release_strategy" --arg repository "$ECR_REPOSITORY_URI" '
+          if type == "object" and .environment == $environment
+             and (.image | type == "object") and (.image.tag | type == "string")
+             and ((.image | has("repository") | not) or .image.repository == $repository)
+             and (.rollout | type == "object")
+             and (.rollout.strategy == "canary" or .rollout.strategy == "bluegreen")
+          then .image.repository = $repository
+             | .image.tag = $version
+             | .rollout.strategy = $strategy
+          else error("unexpected environment values schema or image repository; migrate GitOps before publishing")
+          end
+        ' "$release_file" > "$work_dir/values.json"
+        mv "$work_dir/values.json" "$release_file"
+        git add -- "$release_file"
 
         if git diff --cached --quiet; then
-          printf 'GitOps already targets %s\n' "$version"
+          printf 'GitOps already targets environment=%s strategy=%s version=%s\n' \
+            "$release_environment" "$release_strategy" "$version"
           exit 0
         fi
 
         git config user.name "CodeBuild GitOps"
         git config user.email "codebuild-gitops@example.invalid"
-        git commit -m "Release demo-app $version"
+        git commit -m "Release demo-app $version to $release_environment with $release_strategy"
         git -c credential.helper= push origin "HEAD:refs/heads/$GITOPS_BRANCH"
-        printf 'Updated GitOps branch %s to %s\n' "$GITOPS_BRANCH" "$version"
+        printf 'Updated GitOps branch %s: environment=%s strategy=%s version=%s\n' \
+          "$GITOPS_BRANCH" "$release_environment" "$release_strategy" "$version"
