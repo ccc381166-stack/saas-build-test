@@ -29,3 +29,4 @@ artifacts:
     - version.txt
     - k8s/**/*
     - buildspec-gitops.yml
+    - config/release.json
