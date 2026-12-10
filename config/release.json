@@ -1,4 +1,4 @@
 {
-  "GITOPS_RELEASE_ENVIRONMENT": "prod",
+  "GITOPS_RELEASE_ENVIRONMENT": "canary",
   "GITOPS_RELEASE_STRATEGY": "bluegreen"
 }
