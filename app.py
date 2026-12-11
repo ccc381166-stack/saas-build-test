@@ -13,7 +13,7 @@ def index():
 
 @app.get('/healthz')
 def healthz():
-    return 'okokokok1234567890123456789012'
+    return 'okokokok12345678901234567890123'
 
 
 def pod_identity():
